@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>JShipwright demo</title>
+<!-- Source of docs/demo.gif and docs/demo.mp4. Open it in a browser to play it. render.mjs draws it frame by frame.
+     The ledger text is real output from a small sample shop, shortened to fit. -->
+<style>
+  :root { --linen: #cfddd8; --sheet: #eef3ee; --ink: #12303b; --oxide: #a23b2a; --timber: #d9b27c; --brass: #8a5a00; }
+  * { box-sizing: border-box; margin: 0 }
+  body { background: var(--linen); overflow: hidden }
+  #stage { position: relative; width: 1280px; height: 720px; background: var(--linen); color: var(--ink); overflow: hidden; font-family: "Avenir Next", "Segoe UI", sans-serif }
+  .scene { position: absolute; inset: 0; opacity: 0 }
+  h1, h2 { position: absolute; left: 72px; font-family: "Avenir Next Condensed", "Arial Narrow", sans-serif; font-weight: 700; letter-spacing: -.5px }
+  h1 { top: 56px; font-size: 112px; line-height: 1 }
+  h2 { top: 56px; font-size: 58px; line-height: 1.05; width: 1130px }
+  .sub { position: absolute; left: 76px; top: 184px; font-size: 32px; width: 1000px }
+  pre { position: absolute; font: 22px/1.62 Menlo, Consolas, monospace; white-space: pre }
+  .sheet { position: absolute; background: var(--sheet); border-left: 8px solid var(--ink) }
+  .line { opacity: 0 }
+  .bad { color: var(--oxide); font-weight: 700 }
+  .good { font-weight: 700 }
+  .slip { position: absolute; background: #fff; border: 2px solid var(--ink); padding: 14px 20px; font-size: 24px; line-height: 1.35 }
+  .slip code { font: 21px Menlo, Consolas, monospace }
+  .mark { position: absolute; background: #f2c95c }
+  svg { position: absolute; left: 0; top: 0 }
+  svg text { font: 600 21px Menlo, Consolas, monospace }
+</style>
+<div id="stage">
+  <svg id="hull" width="1280" height="720"></svg>
+
+  <div class="scene" id="s0"><h1>JShipwright</h1><p class="sub">14 AI agents for Claude Code that have to show their evidence</p></div>
+
+  <div class="scene" id="s1"><h2>It reads the riskiest files first</h2>
+<pre style="left:72px;top:250px"><span class="line">/team-audit</span>
+<span class="line"> </span>
+<span class="line">7.6  src/payment.py</span>
+<span class="line">5.0  src/auth.py</span>
+<span class="line">5.0  src/orders_api.py</span>
+<span class="line">1.0  src/cart.py</span>
+<span class="line">1.0  src/colors.py</span></pre></div>
+
+  <div class="scene" id="s2"><h2>Every finding must quote the code</h2>
+    <div class="sheet" style="left:72px;top:176px;width:820px;height:152px"></div>
+    <div class="mark" id="m1" style="left:154px;top:236px;height:36px"></div>
+    <pre style="left:104px;top:194px">def find_order(db, order_id):
+    sql = "select * from orders where id = " + order_id
+    return db.execute(sql).fetchone()</pre>
+    <div class="slip" id="f1" style="left:72px;top:378px;width:560px">SQL injection through order_id<br><code>quote: sql = "select * from ...</code></div>
+    <pre id="r1" class="good" style="left:668px;top:394px">ADDED SEC-1 High
+src/orders_api.py:2</pre>
+    <div class="slip" id="f2" style="left:72px;top:530px;width:560px">Passwords compared in plain text<br><code>quote: if password == user.pass...</code></div>
+    <pre id="r2" class="bad" style="left:668px;top:546px">REJECTED: the quoted code
+is not in src/auth.py</pre>
+  </div>
+
+  <div class="scene" id="s3"><h2>Next time, it reads only what changed</h2>
+<pre style="left:72px;top:250px"><span class="line">/team-audit</span>
+<span class="line"> </span>
+<span class="line">unchanged, skipped: 4 files</span>
+<span class="line"> </span>
+<span class="line good">7.6  src/payment.py  (changed)</span></pre></div>
+
+  <div class="scene" id="s4"><h2>Context compacted? The work is still there</h2>
+    <div id="chat"></div>
+    <div class="sheet" id="state" style="left:560px;top:190px;width:648px;height:400px"></div>
+<pre id="stext" style="left:596px;top:214px"><span class="line good">Team ledger</span>
+<span class="line">Task: Shop audit</span>
+<span class="line">Last step: SEC-1 approved,</span>
+<span class="line">           fix is next</span>
+<span class="line">Decisions:</span>
+<span class="line">- No new dependencies</span>
+<span class="line">Findings: 1 approved</span>
+<span class="line">- SEC-1 | High | approved</span>
+<span class="line">  src/orders_api.py:2</span></pre></div>
+
+  <div class="scene" id="s5"><h1 style="font-size:84px">Put the team to work</h1>
+<pre style="left:76px;top:178px;font-size:25px">git clone https://github.com/irohinsingh/jshipwright.git
+cd jshipwright
+python3 install.py</pre>
+<p class="sub" style="top:560px;width:440px;font-size:26px;line-height:1.35">Free, MIT licence<br>By Juca Stayl (Rohin Singh)</p></div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)]
+const clamp = (x) => Math.max(0, Math.min(1, x))
+const ease = (t, from, len = .6) => { const x = clamp((t - from) / len); return 1 - (1 - x) ** 3 }
+const files = ["colors.py", "cart.py", "orders_api.py", "auth.py", "payment.py"] // deck to keel
+
+// A hull in side view. u runs from bow to stern, v from deck to keel.
+const L = 560, R = 1228, T = 322, H = 268
+const point = (u, v) => {
+  const l = L + v ** 1.7 * 150, r = R - v ** 1.7 * 105
+  return [l + (r - l) * u, T + v * H - (1 - v * .85) * 74 * (2 * u - 1) ** 2]
+}
+const edge = (v, back) => Array.from({ length: 33 }, (_, i) => point(back ? 1 - i / 32 : i / 32, v).map((n) => n.toFixed(1)).join(" "))
+$("#hull").innerHTML =
+  `<g id="props">${[.24, .5, .76].map((u) => { const [x, y] = point(u, 1); return `<path d="M${x - 34} 640L${x} ${y}L${x + 34} 640" fill="none" stroke="#12303b" stroke-width="7"/>` }).join("")}
+   <path d="M500 640H1280" stroke="#12303b" stroke-width="5"/></g>` +
+  files.map((f, i) => {
+    const a = i / 5, b = (i + 1) / 5, d = `M${edge(a).join("L")}L${edge(b, true).join("L")}Z`
+    const [x0, y0] = point(0, (a + b) / 2), [x1] = point(1, 0), [tx, ty] = point(.5, (a + b) / 2)
+    return `<clipPath id="c${i}"><rect id="w${i}" x="${L - 10}" y="0" width="0" height="720"/></clipPath>
+      <g id="p${i}"><path d="${d}" fill="#d9b27c" stroke="#12303b" stroke-width="4"/>
+      <path d="${d}" fill="${i > 2 ? "#a23b2a" : "#12303b"}" stroke="#cfddd8" stroke-width="2.5" clip-path="url(#c${i})"/>
+      <text id="t${i}" x="${tx}" y="${ty + 8}" text-anchor="middle">${f}</text></g>`
+  }).join("")
+$("#chat").innerHTML = [330, 400, 260, 380, 300, 410, 350].map((w, i) => `<div class="c" style="position:absolute;left:72px;top:${196 + i * 57}px;width:${w}px;height:36px;background:#12303b"></div>`).join("")
+
+const paint = (i, x) => {
+  $("#w" + i).setAttribute("width", (R - L + 20) * x)
+  $("#t" + i).setAttribute("fill", x > .5 ? "#fff" : "#12303b")
+}
+const lines = (scene, t, from, gap) => all(`#${scene} .line`).forEach((l, i) => { l.style.opacity = ease(t, from + i * gap, .25) })
+const CUT = [0, 4.5, 11, 20, 26.5, 34, 40]
+window.DURATION = CUT[6]
+
+window.render = (t) => {
+  const n = CUT.findIndex((c, i) => t < CUT[i + 1])
+  const at = t - CUT[n < 0 ? 5 : n], s = n < 0 ? 5 : n
+  all(".scene").forEach((e, i) => { e.style.opacity = i === s ? (s === 0 ? 1 : ease(at, 0, .3)) : 0 })
+  $("#hull").style.opacity = s === 2 || s === 4 ? 0 : 1
+  $("#hull").style.transform = "none"
+
+  files.forEach((_, i) => {
+    const order = 4 - i // keel first when building, riskiest first when reading
+    const g = $("#p" + i)
+    const k = s === 0 ? ease(at, .3 + order * .4, .7) : 1
+    g.style.opacity = k
+    g.style.transform = `translateY(${(1 - k) * -90}px)`
+    let x = 0
+    if (s === 1) x = ease(at, 1.3 + order * .75, .7)
+    if (s === 3) x = i === 4 ? (at < 1 ? 1 : ease(at, 4, .9)) : 1
+    if (s === 5) x = 1
+    paint(i, x)
+  })
+  if (s === 1) lines("s1", at, .4, .35), all("#s1 .line").slice(2).forEach((l, i) => { l.style.opacity = ease(at, 1.3 + i * .75, .25) })
+  if (s === 3) lines("s3", at, 1.4, .4)
+  if (s === 2) {
+    const a = ease(at, .6), b = ease(at, 4.4)
+    $("#f1").style.opacity = a
+    $("#m1").style.width = 676 * ease(at, 1.6, .8) + "px"
+    $("#r1").style.opacity = ease(at, 2.5, .25)
+    const drop = clamp((at - 6.1) / .5) ** 2
+    $("#f2").style.opacity = b * (1 - .55 * drop)
+    $("#f2").style.transform = `rotate(${drop * 2.4}deg) translateY(${drop * 16}px)`
+    $("#f2").style.borderColor = at > 6.1 ? "#a23b2a" : "#12303b"
+    $("#r2").style.opacity = ease(at, 6.1, .25)
+  }
+  if (s === 4) {
+    all(".c").forEach((c, i) => {
+      const gone = ease(at, 1.2 + i * .1, .4)
+      c.style.opacity = .3 * (1 - gone)
+      c.style.transform = `scaleX(${1 - gone})`; c.style.transformOrigin = "left"
+    })
+    $("#state").style.opacity = ease(at, 2.2, .3)
+    lines("s4", at, 2.4, .18)
+  }
+}
+if (!location.hash) { const start = performance.now(); (function go(now) { render(((now - start) / 1000) % DURATION); requestAnimationFrame(go) })(start) }
+</script>
+</html>

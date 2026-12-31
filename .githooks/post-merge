@@ -1,0 +1,3 @@
+#!/bin/sh
+# Keeps the installed team in step with main. Does nothing on other branches.
+python3 "$(git rev-parse --show-toplevel)/install.py" --hook || true
